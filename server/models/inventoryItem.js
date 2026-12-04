@@ -11,6 +11,8 @@ const inventoryItemSchema = new mongoose.Schema({
   location: { type: String, trim: true, maxlength: 120, default: '' },
   supplier: { type: String, trim: true, maxlength: 120, default: '' },
   description: { type: String, trim: true, maxlength: 1000, default: '' },
+  purchaseDepartment: { type: mongoose.Schema.Types.ObjectId, ref: 'Department', required: true, index: true },
+  salesDepartment: { type: mongoose.Schema.Types.ObjectId, ref: 'Department', required: true, index: true },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true })

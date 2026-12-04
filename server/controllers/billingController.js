@@ -86,6 +86,31 @@ export async function listInvoices(req, res, next) {
   } catch (error) { return next(error) }
 }
 
+/** Calculates invoice line amounts from validated inputs on the server. */
+export function calculateInvoiceAmounts(inputItems = []) {
+  if (!Array.isArray(inputItems) || !inputItems.length || inputItems.length > 10) return { issues: ['Add between 1 and 10 invoice line items.'], items: [], total: 0 }
+  const items = []
+  for (const item of inputItems) {
+    const description = typeof item?.description === 'string' ? item.description.trim() : ''
+    const quantity = Number(item?.quantity)
+    const unitPrice = Number(item?.unitPrice)
+    if (description && (description.length < 2 || description.length > 160) || !Number.isFinite(quantity) || quantity <= 0 || quantity > 100000 || !Number.isFinite(unitPrice) || unitPrice < 0 || unitPrice > 100000000) {
+      return { issues: ['Each item needs a valid description, positive quantity, and unit price.'], items: [], total: 0 }
+    }
+    items.push({ ...(description ? { description } : {}), quantity, unitPrice, lineTotal: Math.round(quantity * unitPrice * 100) / 100 })
+  }
+  const total = Math.round(items.reduce((sum, item) => sum + item.lineTotal, 0) * 100) / 100
+  if (!Number.isFinite(total) || total <= 0) return { issues: ['Invoice total must be greater than zero.'], items: [], total: 0 }
+  return { issues: [], items, total }
+}
+
+/** Provides an authoritative total preview; invoice creation recalculates it again. */
+export function previewInvoiceTotal(req, res) {
+  const result = calculateInvoiceAmounts(req.body?.items)
+  if (result.issues.length) return res.status(400).json({ message: result.issues.join(' ') })
+  return res.json({ items: result.items.map(({ quantity, unitPrice, lineTotal }) => ({ quantity, unitPrice, lineTotal })), total: result.total, currency: 'INR' })
+}
+
 /** Validates invoice details, calculates line totals, and saves a draft. */
 export async function createInvoice(req, res, next) {
   const customerName = typeof req.body?.customerName === 'string' ? req.body.customerName.trim() : ''
@@ -99,20 +124,10 @@ export async function createInvoice(req, res, next) {
   if (status === 'sent' && !customerEmail) return res.status(400).json({ message: 'Enter a customer email to send the invoice.' })
   const dueDate = new Date(`${dueDateValue}T00:00:00.000Z`)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDateValue) || Number.isNaN(dueDate.getTime()) || dueDate.toISOString().slice(0, 10) !== dueDateValue) return res.status(400).json({ message: 'Choose a valid invoice due date.' })
-  if (!inputItems.length || inputItems.length > 10) return res.status(400).json({ message: 'Add between 1 and 10 invoice line items.' })
   if (notes.length > 1000) return res.status(400).json({ message: 'Notes must be 1,000 characters or fewer.' })
-  const items = []
-  for (const item of inputItems) {
-    const description = typeof item?.description === 'string' ? item.description.trim() : ''
-    const quantity = Number(item?.quantity)
-    const unitPrice = Number(item?.unitPrice)
-    if (description.length < 2 || description.length > 160 || !Number.isFinite(quantity) || quantity <= 0 || quantity > 100000 || !Number.isFinite(unitPrice) || unitPrice < 0 || unitPrice > 100000000) {
-      return res.status(400).json({ message: 'Each item needs a description, a positive quantity, and a valid unit price.' })
-    }
-    items.push({ description, quantity, unitPrice, lineTotal: Math.round(quantity * unitPrice * 100) / 100 })
-  }
-  const total = Math.round(items.reduce((sum, item) => sum + item.lineTotal, 0) * 100) / 100
-  if (!Number.isFinite(total) || total <= 0) return res.status(400).json({ message: 'Invoice total must be greater than zero.' })
+  const calculated = calculateInvoiceAmounts(inputItems)
+  if (calculated.issues.length) return res.status(400).json({ message: calculated.issues.join(' ') })
+  const { items, total } = calculated
 
   try {
     const invoice = new Invoice({

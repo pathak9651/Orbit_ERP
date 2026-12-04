@@ -139,6 +139,15 @@ test('client revenue validation accepts transactions and rejects invalid money o
   assert.match(validateClientForm('revenueTransaction', { ...validTransaction, amount: 10.001 }), /no more than two decimal places/i)
 })
 
+test('client inventory validation requires both assigned departments and valid transaction details', () => {
+  const item = { name: 'Printer paper', category: 'Stationery', sku: '', quantity: 0, openingUnitPrice: 0, reorderLevel: 4, unit: 'reams', location: '', supplier: '', description: '', purchaseDepartmentId: '64b000000000000000000001', salesDepartmentId: '64b000000000000000000002' }
+  assert.equal(validateClientForm('inventoryItem', item), '')
+  assert.match(validateClientForm('inventoryItem', { ...item, salesDepartmentId: 'bad' }), /valid purchasing and sales departments/i)
+  assert.equal(validateClientForm('inventoryTransaction', { type: 'purchase', quantity: 3, unitPrice: 15.5, counterparty: 'Supplier', reference: '', notes: '' }), '')
+  assert.match(validateClientForm('inventoryTransaction', { type: 'sale', quantity: 0, counterparty: 'Customer', reference: '', notes: '' }), /quantity must be a whole number/i)
+  assert.match(validateClientForm('inventoryTransaction', { type: 'sale', quantity: 2, unitPrice: 10, counterparty: '', reference: '', notes: '' }), /supplier or customer is required/i)
+})
+
 test('client admin user update validation accepts personal detail edits and rejects invalid values', () => {
   assert.equal(validateClientForm('adminUserUpdate', { name: 'Jordan Lee', email: 'jordan@example.com', phone: '+1 555 123 4567', dateOfBirth: '1990-01-10' }), '')
   assert.match(validateClientForm('adminUserUpdate', { name: 'J', email: 'bad-email' }), /name must|valid email/i)

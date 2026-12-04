@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Footer from '../layout/Footer.jsx'
-import { createInvoice, downloadInvoicePdf, emailInvoice as sendInvoiceEmail, getInvoices, updateInvoiceStatus } from '../../services/api.js'
+import { createInvoice, downloadInvoicePdf, emailInvoice as sendInvoiceEmail, getInvoices, previewInvoiceTotal, updateInvoiceStatus } from '../../services/api.js'
 import Pagination from '../common/Pagination.jsx'
 import LoadingState from '../common/LoadingState.jsx'
 import './BillingPage.css'
@@ -41,6 +41,7 @@ export default function BillingPage({ user }) {
   const [pagination, setPagination] = useState(null)
   const [page, setPage] = useState(1)
   const [serverSummary, setServerSummary] = useState({ paid: 0, outstanding: 0, overdue: 0 })
+  const [serverTotalPreview, setServerTotalPreview] = useState(null)
   const [form, setForm] = useState(emptyForm)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -68,8 +69,20 @@ export default function BillingPage({ user }) {
     return () => window.clearTimeout(timer)
   }, [load])
 
+  useEffect(() => {
+    const completeLines = form.items.length > 0 && form.items.every((item) => item.quantity !== '' && item.unitPrice !== '' && Number.isFinite(Number(item.quantity)) && Number(item.quantity) > 0 && Number.isFinite(Number(item.unitPrice)) && Number(item.unitPrice) >= 0)
+    if (!completeLines) { setServerTotalPreview(null); return undefined }
+    let active = true
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await previewInvoiceTotal({ items: form.items.map((item) => ({ quantity: Number(item.quantity), unitPrice: Number(item.unitPrice) })) })
+        if (active) setServerTotalPreview(result.total)
+      } catch { if (active) setServerTotalPreview(null) }
+    }, 200)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [form.items])
+
   const totals = serverSummary
-  const estimate = useMemo(() => Math.round(form.items.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0), 0) * 100) / 100, [form.items])
 
   function updateItem(index, field, value) {
     setForm((current) => ({ ...current, items: current.items.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item) }))
@@ -146,7 +159,7 @@ export default function BillingPage({ user }) {
           </div>)}
         </div>
         <label className="field-label billing-notes-field">Notes on invoice <span className="billing-optional">optional</span><textarea rows="2" maxLength="1000" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} placeholder="Payment terms or a message for the customer" /></label>
-        <div className="billing-form-footer"><span>Invoice total <strong>{currency.format(estimate)}</strong></span><button className="button button-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : form.status === 'draft' ? 'Save draft' : 'Create invoice'}</button></div>
+        <div className="billing-form-footer"><span>Server-calculated invoice total <strong>{serverTotalPreview === null ? 'Complete line items to calculate' : currency.format(serverTotalPreview)}</strong></span><button className="button button-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : form.status === 'draft' ? 'Save draft' : 'Create invoice'}</button></div>
       </form>
     </section>
 

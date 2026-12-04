@@ -80,6 +80,15 @@ test('chat requests validate messages and target identifiers', () => {
   assert.ok(validateRequestBody('chatMessage', { body: 'x'.repeat(4001) }).length)
 })
 
+test('inventory item and movement requests validate assignment, movement type, and purchase cost', () => {
+  const validItem = { name: 'Printer paper', category: 'Stationery', sku: '', quantity: 0, openingUnitPrice: 0, reorderLevel: 5, unit: 'reams', location: '', supplier: '', description: '', purchaseDepartmentId: '64b000000000000000000001', salesDepartmentId: '64b000000000000000000002' }
+  assert.deepEqual(validateRequestBody('inventoryItem', validItem), [])
+  assert.ok(validateRequestBody('inventoryItem', { ...validItem, salesDepartmentId: 'bad-id' }).some((message) => /valid purchasing and sales departments/i.test(message)))
+  assert.deepEqual(validateRequestBody('inventoryTransaction', { type: 'purchase', quantity: 4, unitPrice: 12.5, counterparty: 'Vendor', reference: '', notes: '' }), [])
+  assert.deepEqual(validateRequestBody('inventoryTransaction', { type: 'sale', quantity: 2, unitPrice: 20, counterparty: 'Customer' }), [])
+  assert.ok(validateRequestBody('inventoryTransaction', { type: 'purchase', quantity: 1, unitPrice: -1 }).some((message) => /valid unit price/i.test(message)))
+})
+
 test('task coverage requests require a valid employee, approved leave ID, and due date', () => {
   const validCoverageTask = {
     title: 'Prepare monthly payroll', assignedTo: '64b000000000000000000001', dueDate: '2026-11-10',

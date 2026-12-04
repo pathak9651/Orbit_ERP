@@ -53,7 +53,7 @@ export default function Navbar({ user, currentPage, onNavigate }) {
   }, [])
   const navigation = user.role === 'admin'
     ? adminNavigation
-    : [...userNavigation, ...(canAccessBilling(user) ? [{ icon: 'BI', label: 'Bills and invoices', page: 'billing' }] : [])]
+    : [...userNavigation, ...(/purchas|sales?/i.test(user.department?.name || '') ? [{ icon: 'IV', label: 'Inventory management', page: 'inventory' }] : []), ...(canAccessBilling(user) ? [{ icon: 'BI', label: 'Bills and invoices', page: 'billing' }] : [])]
 
   return <>
     <aside className={`sidebar ${isSidebarExpanded ? 'sidebar-expanded mobile-nav-expanded' : 'sidebar-collapsed mobile-nav-collapsed'}`} aria-label="Workspace navigation">

@@ -1,0 +1,7 @@
+Amazon Chronos-2 model
+Model identifier: amazon/chronos-2
+Copyright Amazon.com, Inc. or its affiliates. The model is published under the Apache License, Version 2.0.
+Model card: https://huggingface.co/amazon/chronos-2
+Source and license: https://github.com/amazon-science/chronos-forecasting
+
+Orbit's service calls the published model locally and does not redistribute model weights.

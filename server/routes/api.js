@@ -21,7 +21,7 @@ import {
 } from '../controllers/authController.js';
 import { listEmailDirectory, listSentEmails, sendEmail } from '../controllers/emailController.js';
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from '../controllers/notificationController.js';
-import { createInvoice, downloadInvoice, emailInvoice, listInvoices, updateInvoiceStatus } from '../controllers/billingController.js';
+import { createInvoice, downloadInvoice, emailInvoice, listInvoices, previewInvoiceTotal, updateInvoiceStatus } from '../controllers/billingController.js';
 import { authorizeBillingAccess } from '../middlewares/billingAccess.js';
 import { listAuditEvents, requestPasswordReset, resetPassword } from '../controllers/securityController.js';
 import { validate } from '../utils/validation.js';
@@ -30,9 +30,9 @@ import { downloadDocument, listDocuments, uploadDocument, viewDocument } from '.
 import { createCalendarEvent, deleteCalendarEvent, listCalendarEvents, updateCalendarEvent } from '../controllers/calendarController.js';
 import { authenticatedApiRateLimiter, chatMessageRateLimiter, documentUploadRateLimiter, emailRateLimiter, exportRateLimiter, importRateLimiter, impersonationRateLimiter, invoiceEmailRateLimiter, loginAccountRateLimiter, loginRateLimiter, organizationEmailRateLimiter, passwordChangeRateLimiter, passwordResetRequestRateLimiter, passwordResetSubmitRateLimiter, signupRateLimiter } from '../services/rateLimiter.js';
 import { createCustomer, deleteCustomer, exportCustomers, importCustomers, listCustomers, updateCustomer } from '../controllers/customerController.js';
-import { createInventoryItem, deleteInventoryItem, listInventory, updateInventoryItem } from '../controllers/inventoryController.js';
+import { createInventoryItem, createInventoryTransaction, deleteInventoryItem, listInventory, listInventoryTransactions, previewInventoryTotal, updateInventoryItem } from '../controllers/inventoryController.js';
 import { createRevenueTransaction, deleteRevenueTransaction, exportRevenueCsv, listRevenue, updateRevenueTransaction } from '../controllers/revenueController.js';
-
+import { getInventoryForecast } from '../controllers/inventoryForecastController.js'
 // Keep endpoint declarations in one place; middleware order defines the access policy.
 const router = express.Router();
 
@@ -53,7 +53,8 @@ const bodySpecifications = {
   impersonation: { reason: { type: 'string', required: true } },
   crmCustomer: { name: { type: 'string', required: true }, company: 'string', email: 'string', phone: 'string', address: 'string', status: 'string', source: 'string', notes: 'string' },
   crmCustomerImport: { customers: { type: 'array', required: true } },
-  inventoryItem: { name: { type: 'string', required: true }, category: { type: 'string', required: true }, sku: 'string', quantity: { type: 'number', required: true }, reorderLevel: { type: 'number', required: true }, unit: { type: 'string', required: true }, location: 'string', supplier: 'string', description: 'string' },
+  inventoryItem: { name: { type: 'string', required: true }, category: { type: 'string', required: true }, sku: 'string', quantity: { type: 'number', required: true }, openingUnitPrice: { type: 'number', required: true }, reorderLevel: { type: 'number', required: true }, unit: { type: 'string', required: true }, location: { type: 'string' }, supplier: { type: 'string' }, description: { type: 'string' }, purchaseDepartmentId: { type: 'objectId', required: true }, salesDepartmentId: { type: 'objectId', required: true } },
+  inventoryTransaction: { type: { type: 'string', required: true, enum: ['purchase', 'sale'] }, quantity: { type: 'integer', required: true }, unitPrice: { type: 'number', required: true }, counterparty: { type: 'string', required: true }, reference: 'string', notes: 'string' },
   revenueTransaction: { transactionType: { type: 'string', required: true }, category: { type: 'string', required: true }, amount: { type: 'number', required: true }, transactionDate: { type: 'string', required: true }, status: { type: 'string', required: true }, paymentMethod: { type: 'string', required: true }, counterparty: 'string', reference: 'string', description: 'string' },
   userImport: { users: { type: 'array', required: true } },
   googleSheet: { sheetUrl: { type: 'string', required: true } },
@@ -75,6 +76,8 @@ const bodySpecifications = {
   locationReview: { decision: { type: 'string', required: true, enum: ['reviewed', 'approve-correction', 'reject-correction'] }, message: { type: 'string', required: true } },
   calendarEvent: { title: { type: 'string', required: true }, description: 'string', type: { type: 'string', required: true, enum: ['holiday', 'event', 'meeting'] }, startAt: { type: 'string', required: true }, endAt: { type: 'string', required: true }, allDay: { type: 'boolean', required: true }, location: 'string', reminderMinutes: { type: 'integer', required: true } },
 }
+
+
 const validateRouteBody = (schemaName) => validate(bodySpecifications[schemaName], { bodySchema: schemaName });
 
 // Public routes establish or clear sessions; protected routes authenticate before authorization.
@@ -108,6 +111,7 @@ router.get('/mail/directory', authenticateToken, validate({ ...pageQuery, search
 router.get('/mail/sent', authenticateToken, validatePageQuery, authenticatedApiRateLimiter, authorizePermission('email.viewOwnHistory'), listSentEmails);
 router.post('/mail/send', authenticateToken, validateRouteBody('email'), authenticatedApiRateLimiter, authorizePermission('email.send'), emailRateLimiter, organizationEmailRateLimiter, sendEmail);
 router.get('/billing/invoices', authenticateToken, validate({ ...pageQuery, search: 'string', status: 'string' }, { source: 'query' }), authenticatedApiRateLimiter, authorizeBillingAccess, listInvoices);
+router.post('/billing/invoices/preview-total', authenticateToken, validate({ items: { type: 'array', required: true } }), authenticatedApiRateLimiter, authorizeBillingAccess, previewInvoiceTotal);
 router.post('/billing/invoices', authenticateToken, validateRouteBody('invoice'), authenticatedApiRateLimiter, authorizeBillingAccess, invoiceEmailRateLimiter, createInvoice);
 router.get('/billing/invoices/:id/pdf', authenticateToken, validateIdParam, authenticatedApiRateLimiter, authorizeBillingAccess, downloadInvoice);
 router.post('/billing/invoices/:id/email', authenticateToken, validateIdParam, authenticatedApiRateLimiter, authorizeBillingAccess, invoiceEmailRateLimiter, organizationEmailRateLimiter, emailInvoice);
@@ -128,7 +132,10 @@ router.patch('/admin/customers/:id', authenticateToken, validate({ id: 'objectId
 router.delete('/admin/customers/:id', authenticateToken, validate({ id: 'objectId' }, { source: 'params' }), authenticatedApiRateLimiter, authorizePermission('admin.manage'), deleteCustomer);
 router.post('/admin/customers/import', authenticateToken, validateRouteBody('crmCustomerImport'), authenticatedApiRateLimiter, authorizePermission('admin.manage'), importRateLimiter, importCustomers);
 router.get('/admin/customers/export.csv', authenticateToken, authenticatedApiRateLimiter, authorizePermission('admin.manage'), exportRateLimiter, exportCustomers);
-router.get('/admin/inventory', authenticateToken, validate({ ...pageQuery, search: 'string', category: 'string', status: 'string' }, { source: 'query' }), authenticatedApiRateLimiter, authorizePermission('admin.manage'), listInventory);
+router.post('/admin/inventory/preview-total', authenticateToken, validate({ quantity: { type: 'integer', required: true }, unitPrice: { type: 'number', required: true } }), authenticatedApiRateLimiter, previewInventoryTotal);
+router.get('/admin/inventory', authenticateToken, validate({ ...pageQuery, search: 'string', category: 'string', status: 'string' }, { source: 'query' }), authenticatedApiRateLimiter, listInventory);
+router.get('/admin/inventory/transactions', authenticateToken, validate({ ...pageQuery, type: 'string', inventoryItemId: 'objectId' }, { source: 'query' }), authenticatedApiRateLimiter, listInventoryTransactions);
+router.post('/admin/inventory/:id/transactions', authenticateToken, validateIdParam, validateRouteBody('inventoryTransaction'), authenticatedApiRateLimiter, createInventoryTransaction);
 router.post('/admin/inventory', authenticateToken, validateRouteBody('inventoryItem'), authenticatedApiRateLimiter, authorizePermission('admin.manage'), createInventoryItem);
 router.patch('/admin/inventory/:id', authenticateToken, validateIdParam, validateRouteBody('inventoryItem'), authenticatedApiRateLimiter, authorizePermission('admin.manage'), updateInventoryItem);
 router.delete('/admin/inventory/:id', authenticateToken, validateIdParam, authenticatedApiRateLimiter, authorizePermission('admin.manage'), deleteInventoryItem);
@@ -165,6 +172,15 @@ router.post('/admin/roles', authenticateToken, validateRouteBody('roleName'), au
 router.delete('/admin/roles/:id', authenticateToken, validate({ id: 'objectId' }, { source: 'params' }), authenticatedApiRateLimiter, authorizePermission('admin.manage'), deleteRole);
 router.post('/admin/departments', authenticateToken, validateRouteBody('departmentName'), authenticatedApiRateLimiter, authorizePermission('admin.manage'), createDepartment);
 router.delete('/admin/departments/:id', authenticateToken, validate({ id: 'objectId' }, { source: 'params' }), authenticatedApiRateLimiter, authorizePermission('admin.manage'), deleteDepartment);
+router.get(
+  '/admin/inventory/:id/forecast',
+  authenticateToken,
+  validateIdParam,
+  authenticatedApiRateLimiter,
+  authorizePermission('admin.manage'),
+  getInventoryForecast
+)
+
 
 export default router;
 

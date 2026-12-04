@@ -341,8 +341,8 @@ export default function App() {
           currentPage={currentPage}
           onNavigate={(page) => { setCurrentPage(page); setAuthError('') }}
         />
-        {currentPage === 'inventory' && user.role === 'admin'
-          ? <InventoryManagementPage />
+        {currentPage === 'inventory' && (user.role === 'admin' || /purchas|sales?/i.test(user.department?.name || ''))
+          ? <InventoryManagementPage user={user} />
           : currentPage === 'customers' && user.role === 'admin'
           ? <CustomerManagementPage />
           : currentPage === 'about'

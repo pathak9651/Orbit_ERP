@@ -230,6 +230,10 @@ const schemas = {
     (value) => Array.isArray(value.items) && value.items.length >= 1 && value.items.length <= 10 ? '' : 'Add between 1 and 10 invoice items.',
     (value) => Array.isArray(value.items) ? value.items.reduce((error, item, index) => error || (!isPlainObject(item) ? `Invoice item ${index + 1} is invalid.` : typeof item.description !== 'string' || item.description.trim().length < 2 || item.description.trim().length > 160 ? `Invoice item ${index + 1} needs a valid description.` : !Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0 || Number(item.quantity) > 100000 ? `Invoice item ${index + 1} needs a valid quantity.` : !Number.isFinite(Number(item.unitPrice)) || Number(item.unitPrice) < 0 || Number(item.unitPrice) > 100000000 ? `Invoice item ${index + 1} needs a valid unit price.` : Object.keys(item).some((key) => !['description', 'quantity', 'unitPrice'].includes(key)) ? `Invoice item ${index + 1} contains an unexpected field.` : ''), '') : '',
   ]),
+  invoiceAmountPreview: makeSchema(['items'], [
+    (value) => Array.isArray(value.items) && value.items.length >= 1 && value.items.length <= 10 ? '' : 'Add between 1 and 10 invoice line items.',
+    (value) => Array.isArray(value.items) && value.items.some((item) => !isPlainObject(item) || Object.keys(item).some((key) => !['quantity', 'unitPrice'].includes(key)) || !Number.isFinite(item.quantity) || item.quantity <= 0 || item.quantity > 100000 || !Number.isFinite(item.unitPrice) || item.unitPrice < 0 || item.unitPrice > 100000000) ? 'Enter valid quantities and unit prices for the invoice preview.' : '',
+  ]),
   organizationRole: makeSchema(['name'], [
     (value) => textError(value.name, 'Role name', { min: 2, max: 40 }),
     (value) => typeof value.name === 'string' && !/[a-z0-9]/i.test(value.name) ? 'Role name must include a letter or number.' : '',
@@ -302,16 +306,30 @@ const schemas = {
     (value) => Array.isArray(value.customers) && value.customers.length >= 1 && value.customers.length <= 100 ? '' : 'Import between 1 and 100 customers at a time.',
     (value) => Array.isArray(value.customers) && value.customers.some((row) => !isPlainObject(row)) ? 'Every spreadsheet row must contain an object of customer details.' : '',
   ]),
-  inventoryItem: makeSchema(['name', 'category', 'sku', 'quantity', 'reorderLevel', 'unit', 'location', 'supplier', 'description'], [
+  inventoryItem: makeSchema(['name', 'category', 'sku', 'quantity', 'openingUnitPrice', 'reorderLevel', 'unit', 'location', 'supplier', 'description', 'purchaseDepartmentId', 'salesDepartmentId'], [
     (value) => textError(value.name, 'Item name', { min: 2, max: 120 }),
     (value) => textError(value.category, 'Category', { min: 2, max: 80 }),
     (value) => textError(value.sku, 'SKU', { required: false, max: 40 }),
     (value) => Number.isInteger(value.quantity) && value.quantity >= 0 && value.quantity <= 1000000 ? '' : 'Quantity must be a whole number from 0 to 1,000,000.',
+    (value) => Number.isFinite(value.openingUnitPrice) && value.openingUnitPrice >= 0 && value.openingUnitPrice <= 1000000000 && Math.round(value.openingUnitPrice * 100) === value.openingUnitPrice * 100 ? '' : 'Starting unit price must be from 0 to 1,000,000,000 with no more than two decimal places.',
     (value) => Number.isInteger(value.reorderLevel) && value.reorderLevel >= 0 && value.reorderLevel <= 1000000 ? '' : 'Reorder level must be a whole number from 0 to 1,000,000.',
     (value) => textError(value.unit, 'Unit', { min: 1, max: 30 }),
     (value) => textError(value.location, 'Location', { required: false, max: 120 }),
     (value) => textError(value.supplier, 'Supplier', { required: false, max: 120 }),
     (value) => textError(value.description, 'Description', { required: false, max: 1000 }),
+    (value) => typeof value.purchaseDepartmentId === 'string' && OBJECT_ID_PATTERN.test(value.purchaseDepartmentId) && typeof value.salesDepartmentId === 'string' && OBJECT_ID_PATTERN.test(value.salesDepartmentId) ? '' : 'Choose valid Purchasing and Sales departments for this inventory.',
+  ]),
+  inventoryTransaction: makeSchema(['type', 'quantity', 'unitPrice', 'counterparty', 'reference', 'notes'], [
+    (value) => ['purchase', 'sale'].includes(value.type) ? '' : 'Choose purchase or sale as the transaction type.',
+    (value) => Number.isInteger(value.quantity) && value.quantity >= 1 && value.quantity <= 1000000 ? '' : 'Quantity must be a whole number from 1 to 1,000,000.',
+    (value) => Number.isFinite(value.unitPrice) && value.unitPrice >= 0 && value.unitPrice <= 1000000000 && Math.round(value.unitPrice * 100) === value.unitPrice * 100 ? '' : 'Enter a valid unit price with no more than two decimal places.',
+    (value) => textError(value.counterparty, 'Supplier or customer', { min: 1, max: 120 }),
+    (value) => textError(value.reference, 'Reference', { required: false, max: 80 }),
+    (value) => textError(value.notes, 'Notes', { required: false, max: 500 }),
+  ]),
+  inventoryAmountPreview: makeSchema(['quantity', 'unitPrice'], [
+    (value) => Number.isInteger(value.quantity) && value.quantity >= 0 && value.quantity <= 1000000 ? '' : 'Quantity must be a whole number from 0 to 1,000,000.',
+    (value) => Number.isFinite(value.unitPrice) && value.unitPrice >= 0 && value.unitPrice <= 1000000000 && Math.round(value.unitPrice * 100) === value.unitPrice * 100 ? '' : 'Enter a valid unit price with no more than two decimal places.',
   ]),
   revenueTransaction: makeSchema(['transactionType', 'category', 'amount', 'transactionDate', 'status', 'paymentMethod', 'counterparty', 'reference', 'description'], [
     (value) => ['income', 'expense', 'refund', 'transfer'].includes(value.transactionType) ? '' : 'Choose income, expense, refund, or transfer as the transaction type.',

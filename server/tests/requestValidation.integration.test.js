@@ -65,7 +65,7 @@ test('CRM customer records and imports require an authenticated administrator se
   assert.equal(importResponse.status, 401)
 })
 
-test('inventory list and mutation routes require an authenticated administrator session', async () => {
+test('inventory list and mutation routes require an authenticated session', async () => {
   const trustedOrigin = process.env.CLIENT_ORIGIN?.split(',')[0] || 'http://localhost:5173'
   const headers = { Origin: trustedOrigin, 'Content-Type': 'application/json' }
   const item = { name: 'Printer paper', category: 'Stationery', sku: '', quantity: 10, reorderLevel: 3, unit: 'reams', location: '', supplier: '', description: '' }
@@ -74,8 +74,17 @@ test('inventory list and mutation routes require an authenticated administrator 
     fetch(`${baseUrl}/api/admin/inventory`, { method: 'POST', headers, body: JSON.stringify(item) }),
     fetch(`${baseUrl}/api/admin/inventory/64b000000000000000000001`, { method: 'PATCH', headers, body: JSON.stringify(item) }),
     fetch(`${baseUrl}/api/admin/inventory/64b000000000000000000001`, { method: 'DELETE', headers }),
+    fetch(`${baseUrl}/api/admin/inventory/transactions`, { headers }),
+    fetch(`${baseUrl}/api/admin/inventory/64b000000000000000000001/transactions`, { method: 'POST', headers, body: JSON.stringify({ type: 'sale', quantity: 1 }) }),
+    fetch(`${baseUrl}/api/admin/inventory/64b000000000000000000001/transactions/64b000000000000000000002`, { method: 'PATCH', headers, body: JSON.stringify({ quantity: 2 }) }),
+    fetch(`${baseUrl}/api/admin/inventory/64b000000000000000000001/transactions/64b000000000000000000002`, { method: 'DELETE', headers }),
   ])
-  assert.deepEqual(responses.map((response) => response.status), [401, 401, 401, 401])
+  assert.deepEqual(responses.map((response) => response.status), [401, 401, 401, 401, 401, 401, 404, 404])
+})
+
+test('inventory demand forecasting requires an authenticated session', async () => {
+  const response = await fetch(`${baseUrl}/api/admin/inventory/64b000000000000000000001/forecast`)
+  assert.equal(response.status, 401)
 })
 
 test('user management edit and delete routes require an authenticated administrator session', async () => {

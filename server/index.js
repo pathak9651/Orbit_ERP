@@ -14,6 +14,17 @@ async function startServer() {
     throw new Error('Set JWT_SECRET in server/.env to a random value of at least 32 characters.');
   }
 
+  if (process.env.NODE_ENV === 'production' && (!process.env.ML_SERVICE_URL || !process.env.ML_SERVICE_API_KEY || process.env.ML_SERVICE_API_KEY.length < 32)) {
+    throw new Error('Set ML_SERVICE_URL and a random ML_SERVICE_API_KEY of at least 32 characters in production.')
+  }
+
+  try { new Intl.DateTimeFormat('en-US', { timeZone: process.env.FORECAST_TIMEZONE || 'Asia/Kolkata' }) }
+  catch { throw new Error('FORECAST_TIMEZONE must be a valid IANA timezone.') }
+  const minimumSalesDays = Number(process.env.INVENTORY_FORECAST_MIN_SALES_DAYS || 5)
+  if (!Number.isInteger(minimumSalesDays) || minimumSalesDays < 1 || minimumSalesDays > 90) {
+    throw new Error('INVENTORY_FORECAST_MIN_SALES_DAYS must be a whole number from 1 to 90.')
+  }
+
   validateAttendanceLocationConfiguration();
   await connectDB(process.env.MONGODB_URI || 'mongodb://localhost:27017/orbit-erp');
   console.log('MongoDB connected');

@@ -41,6 +41,10 @@ Vite serves the client at `http://localhost:5173` and proxies `/api` requests to
 
 The server uses `mongodb://localhost:27017/orbit-erp` by default. Make sure `server/.env` has a random `JWT_SECRET` of at least 32 characters; use `server/.env.example` as a template if needed. Set `MONGODB_URI` there if you use another MongoDB instance. You can run either side on its own with `npm run dev:client` or `npm run dev:server`.
 
+## Experimental inventory forecasting
+
+Inventory forecasting uses a separate internal Python service running Amazon Chronos-2 locally. Follow [ml-service/README.md](ml-service/README.md) to create the Python environment, install the appropriate CPU or CUDA PyTorch wheel, configure the shared service key, and start FastAPI. Do not expose port 8001 publicly. Set `ML_SERVICE_URL`, `ML_SERVICE_API_KEY`, and `ML_SERVICE_TIMEOUT_MS` in `server/.env`. Forecasting also requires a verified `INVENTORY_SALES_LEDGER_COMPLETE_FROM` date; the API refuses a 90-day window that starts before this date. Only administrators see the **Demand forecast** action in Inventory.
+
 Signup and login issue a seven-day JWT in an HTTP-only cookie. `/api/me` requires a valid token, and `/api/admin` additionally requires the `admin` role. Passwords are stored as bcrypt hashes. Accounts created by the earlier plaintext-password version are upgraded to bcrypt the first time they successfully sign in.
 
 ## Seed an admin

@@ -264,7 +264,7 @@ const bodyValidators = {
     if (body.status !== undefined && body.status !== '' && !['lead', 'prospect', 'customer', 'inactive'].includes(body.status)) errors.push('Choose a valid customer status.')
   },
   inventoryItem(body, errors) {
-    if (!checkObject(body, ['name', 'category', 'sku', 'quantity', 'reorderLevel', 'unit', 'location', 'supplier', 'description'], errors)) return
+    if (!checkObject(body, ['name', 'category', 'sku', 'quantity', 'openingUnitPrice', 'reorderLevel', 'unit', 'location', 'supplier', 'description', 'purchaseDepartmentId', 'salesDepartmentId'], errors)) return
     checkString(body, 'name', 'Item name', errors, { min: 2, max: 120 })
     checkString(body, 'category', 'Category', errors, { min: 2, max: 80 })
     checkString(body, 'sku', 'SKU', errors, { required: false, max: 40 })
@@ -272,9 +272,20 @@ const bodyValidators = {
     checkString(body, 'location', 'Location', errors, { required: false, max: 120 })
     checkString(body, 'supplier', 'Supplier', errors, { required: false, max: 120 })
     checkString(body, 'description', 'Description', errors, { required: false, max: 1000 })
+    if (typeof body.openingUnitPrice !== 'number' || !Number.isFinite(body.openingUnitPrice) || body.openingUnitPrice < 0 || body.openingUnitPrice > 1000000000 || Math.round(body.openingUnitPrice * 100) !== body.openingUnitPrice * 100) errors.push('Starting unit price must be from 0 to 1,000,000,000 with no more than two decimal places.')
+    if (typeof body.purchaseDepartmentId !== 'string' || !OBJECT_ID_PATTERN.test(body.purchaseDepartmentId) || typeof body.salesDepartmentId !== 'string' || !OBJECT_ID_PATTERN.test(body.salesDepartmentId)) errors.push('Choose valid Purchasing and Sales departments for this inventory.')
     for (const field of ['quantity', 'reorderLevel']) {
       if (!Number.isInteger(body[field]) || body[field] < 0 || body[field] > 1000000) errors.push(`${field === 'quantity' ? 'Quantity' : 'Reorder level'} must be a whole number from 0 to 1,000,000.`)
     }
+  },
+  inventoryTransaction(body, errors) {
+    if (!checkObject(body, ['type', 'quantity', 'unitPrice', 'counterparty', 'reference', 'notes'], errors)) return
+    if (!['purchase', 'sale'].includes(body.type)) errors.push('Choose purchase or sale as the transaction type.')
+    if (!Number.isInteger(body.quantity) || body.quantity < 1 || body.quantity > 1000000) errors.push('Quantity must be a whole number from 1 to 1,000,000.')
+    if (typeof body.unitPrice !== 'number' || !Number.isFinite(body.unitPrice) || body.unitPrice < 0 || body.unitPrice > 1000000000 || Math.round(body.unitPrice * 100) !== body.unitPrice * 100) errors.push('Enter a valid unit price with no more than two decimal places.')
+    checkString(body, 'counterparty', 'Customer or supplier', errors, { min: 1, max: 120 })
+    checkString(body, 'reference', 'Reference', errors, { required: false, max: 80 })
+    checkString(body, 'notes', 'Notes', errors, { required: false, max: 500 })
   },
   revenueTransaction(body, errors) {
     if (!checkObject(body, ['transactionType', 'category', 'amount', 'transactionDate', 'status', 'paymentMethod', 'counterparty', 'reference', 'description'], errors)) return

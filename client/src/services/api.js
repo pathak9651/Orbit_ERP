@@ -7,6 +7,8 @@ function requestValidationSchema(path, method) {
     'POST /api/login': 'login', 'POST /api/signup': 'signupRequest',
     'POST /api/forgot-password': 'forgotPassword', 'POST /api/reset-password': 'resetPassword',
     'POST /api/calendar/events': 'calendarEvent',
+    'POST /api/billing/invoices/preview-total': 'invoiceAmountPreview',
+    'POST /api/admin/inventory/preview-total': 'inventoryAmountPreview',
     'PATCH /api/profile': 'profile', 'PATCH /api/profile/password': 'password',
     'POST /api/mail/send': 'email', 'POST /api/billing/invoices': 'invoice',
     'POST /api/tasks': 'task', 'POST /api/leaves': 'leave',
@@ -29,6 +31,7 @@ function requestValidationSchema(path, method) {
   if (method.toUpperCase() === 'POST' && /^\/api\/admin\/users\/[^/]+\/impersonate$/.test(route)) return 'impersonation'
   if (method.toUpperCase() === 'PATCH' && /^\/api\/admin\/customers\/[^/]+$/.test(route)) return 'crmCustomer'
   if (method.toUpperCase() === 'PATCH' && /^\/api\/admin\/inventory\/[^/]+$/.test(route)) return 'inventoryItem'
+  if (method.toUpperCase() === 'POST' && /^\/api\/admin\/inventory\/[^/]+\/transactions$/.test(route)) return 'inventoryTransaction'
   if (method.toUpperCase() === 'PATCH' && /^\/api\/admin\/revenue\/transactions\/[^/]+$/.test(route)) return 'revenueTransaction'
   if (method.toUpperCase() === 'PATCH' && /^\/api\/tasks\/[^/]+\/status$/.test(route)) return 'taskStatus'
   if (method.toUpperCase() === 'PATCH' && /^\/api\/leaves\/[^/]+\/action$/.test(route)) return 'leaveAction'
@@ -158,6 +161,23 @@ export function updateInventoryItem(id, details) {
 /** Deletes an inventory record through the admin-only API. */
 export function deleteInventoryItem(id) {
   return request(`/api/admin/inventory/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function createInventoryTransaction(id, details) {
+  return request(`/api/admin/inventory/${encodeURIComponent(id)}/transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(details) })
+}
+
+export function previewInventoryTotal(details) {
+  return request('/api/admin/inventory/preview-total', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(details) })
+}
+
+export function getInventoryTransactions(parameters) {
+  return request(withQuery('/api/admin/inventory/transactions', parameters))
+}
+
+/** Requests one experimental, administrator-only inventory demand forecast. */
+export function getInventoryForecast(id) {
+  return request(`/api/admin/inventory/${encodeURIComponent(id)}/forecast`)
 }
 
 /** Loads the current user's notification feed and unread count. */
@@ -312,6 +332,11 @@ export function getInvoices(parameters) {
 
 export function createInvoice(details) {
   return request('/api/billing/invoices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(details) })
+}
+
+/** Gets a server-calculated invoice total preview; saved invoices are recalculated again by the server. */
+export function previewInvoiceTotal(details) {
+  return request('/api/billing/invoices/preview-total', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(details) })
 }
 
 export function updateInvoiceStatus(id, status) {
