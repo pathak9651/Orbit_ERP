@@ -4,7 +4,7 @@ import express from 'express'
 import { MemoryStore } from 'express-rate-limit'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { createRateLimiter, normalizeClientAddress, connectRateLimitStore, closeRateLimitStore } from '../services/rateLimiter.js'
+import { apiRateLimiter, createRateLimiter, normalizeClientAddress, connectRateLimitStore, closeRateLimitStore } from '../services/rateLimiter.js'
 
 async function listenWithLimiter(limiter) {
   const app = express()
@@ -49,6 +49,17 @@ test('client addresses group IPv6 privacy addresses and normalize IPv4-mapped ad
   assert.equal(normalizeClientAddress('::ffff:192.0.2.8'), normalizeClientAddress('192.0.2.8'))
 })
 
+test('a limiter created during module loading works after the shared Redis connection starts', { skip: !process.env.REDIS_URL }, async () => {
+  await connectRateLimitStore()
+  const { server, url } = await listenWithLimiter(apiRateLimiter)
+  try {
+    assert.equal((await fetch(url)).status, 204)
+  } finally {
+    server.close()
+    await once(server, 'close')
+    await closeRateLimitStore()
+  }
+})
 test('two independent app instances share Redis counters across a simulated restart', { skip: !process.env.REDIS_URL }, async () => {
   await connectRateLimitStore()
   const policyName = `integration-${Date.now()}`

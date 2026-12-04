@@ -5,7 +5,19 @@ import { RedisStore } from 'rate-limit-redis'
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit'
 
 let redisClient
+let redisConnection
 const redisConfigured = Boolean(process.env.REDIS_URL)
+
+/** Starts one Redis connection on demand and shares it with limiter setup and server startup. */
+async function getConnectedRedisClient() {
+  if (!redisClient) {
+    redisClient = createClient({ url: process.env.REDIS_URL })
+    redisClient.on('error', (error) => console.error('Rate-limit Redis error:', error.message))
+    redisConnection = redisClient.connect()
+  }
+  await redisConnection
+  return redisClient
+}
 
 /** Groups IPv6 privacy addresses by /64 and maps IPv4-mapped IPv6 values to their IPv4 address. */
 export function normalizeClientAddress(value) {
@@ -55,9 +67,9 @@ export function createRateLimiter({ name, windowMs, maxRequests, keyGenerator = 
   } else if (redisConfigured) {
     options.store = new RedisStore({
       prefix: `orbit-erp:${name}:`,
-      sendCommand: (...args) => {
-        if (!redisClient?.isReady) throw new Error('The shared rate-limit store is unavailable.')
-        return redisClient.sendCommand(args)
+      sendCommand: async (...args) => {
+        const client = await getConnectedRedisClient()
+        return client.sendCommand(args)
       },
     })
   }
@@ -113,13 +125,13 @@ export async function connectRateLimitStore() {
     console.warn('REDIS_URL is not set; rate limits are process-local in this non-production environment.')
     return
   }
-  redisClient = createClient({ url: process.env.REDIS_URL })
-  redisClient.on('error', (error) => console.error('Rate-limit Redis error:', error.message))
-  await redisClient.connect()
-  await redisClient.ping()
+  const client = await getConnectedRedisClient()
+  await client.ping()
 }
 
 /** Closes the shared Redis connection during graceful server shutdown. */
 export async function closeRateLimitStore() {
   if (redisClient?.isOpen) await redisClient.quit()
+  redisClient = undefined
+  redisConnection = undefined
 }
